@@ -6,6 +6,8 @@
     "author": "Aditya Jagtap",
     "license": "LGPL-3",
     "depends": ["sale"],
-    "data": [],
+    "data": [
+        "views/sale_order_views.xml",
+    ],
     "application": False,
 }
