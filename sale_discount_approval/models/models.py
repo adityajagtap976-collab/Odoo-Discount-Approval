@@ -10,6 +10,19 @@ class SaleOrder(models.Model):
         string="Needs Approval",
         compute="_compute_needs_approval",
     )
+    approval_state = fields.Selection(
+        selection=[
+            ("not_required", "Not Required"),
+            ("pending", "Pending"),
+            ("approved", "Approved"),
+            ("rejected", "Rejected"),
+        ],
+        string="Approval Status",
+        default="not_required",
+        required=True,
+        copy=False,
+        readonly=True,
+    )
 
     @api.depends("order_line.discount")
     def _compute_needs_approval(self):

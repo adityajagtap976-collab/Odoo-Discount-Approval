@@ -7,6 +7,7 @@
         <field name="arch" type="xml">
             <field name="partner_id" position="after">
                 <field name="needs_approval"/>
+                <field name="approval_state"/>
             </field>
         </field>
     </record>
