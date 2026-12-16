@@ -5,10 +5,31 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
+
+            <xpath expr="//header" position="inside">
+                <button name="action_request_approval"
+                        type="object"
+                        string="Request Approval"
+                        invisible="state not in ('draft', 'sent') or not needs_approval or approval_state not in ('not_required', 'rejected')"/>
+                <button name="action_approve"
+                        type="object"
+                        string="Approve"
+                        class="btn-success"
+                        groups="sales_team.group_sale_manager"
+                        invisible="state not in ('draft', 'sent') or approval_state != 'pending'"/>
+                <button name="action_reject"
+                        type="object"
+                        string="Reject"
+                        class="btn-danger"
+                        groups="sales_team.group_sale_manager"
+                        invisible="state not in ('draft', 'sent') or approval_state != 'pending'"/>
+            </xpath>
+
             <field name="partner_id" position="after">
                 <field name="needs_approval"/>
                 <field name="approval_state"/>
             </field>
+
         </field>
     </record>
 </odoo>

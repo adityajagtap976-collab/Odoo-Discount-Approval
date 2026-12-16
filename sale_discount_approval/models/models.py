@@ -32,6 +32,34 @@ class SaleOrder(models.Model):
                 line.discount > DISCOUNT_THRESHOLD for line in order.order_line
             )
 
+    def _check_is_manager(self):
+        if not self.env.user.has_group("sales_team.group_sale_manager"):
+            raise UserError(_("Only Sales Manager can approve or reject discounts."))
+
+    def action_request_approval(self):
+        for order in self:
+            if not order.needs_approval:
+                raise UserError(_("Order %s does not need approval.", order.name))
+            if order.approval_state not in ("not_required", "rejected"):
+                raise UserError(
+                    _("Order %s already has an approval request.", order.name)
+                )
+            self.write({"approval_state": "pending"})
+
+    def action_approve(self):
+        self._check_is_manager()
+        for order in self:
+            if order.approval_state != "pending":
+                raise UserError(_("Order %s is not waiting for approval.", order.name))
+            self.write({"approval_state": "approved"})
+
+    def action_reject(self):
+        self._check_is_manager()
+        for order in self:
+            if order.approval_state != "pending":
+                raise UserError(_("Order %s is not waiting for approval.", order.name))
+            self.write({"approval_state": "rejected"})
+
     def action_confirm(self):
         for order in self:
             if order.needs_approval and order.approval_state != "approved":
