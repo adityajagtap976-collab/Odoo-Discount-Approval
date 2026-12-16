@@ -1,1 +1,1 @@
-from . import models
+from . import models, sale_order_line
