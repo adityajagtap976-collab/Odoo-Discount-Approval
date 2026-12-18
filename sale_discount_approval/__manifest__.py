@@ -1,4 +1,3 @@
-# pyright: reportUnusedExpression=false
 {
     "name": "Sale Discount Approval",
     "version": "18.0.1.0.0",
@@ -8,6 +7,7 @@
     "depends": ["sale"],
     "data": [
         "views/sale_order_views.xml",
+        "views/res_config_settings_views.xml",
     ],
     "application": False,
 }

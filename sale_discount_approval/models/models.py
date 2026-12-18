@@ -1,7 +1,8 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
-DISCOUNT_THRESHOLD = 15.00
+THRESHOLD_PARAM = "sale_discount_approval.threshold"
+DEFAULT_THRESHOLD = 15.0
 
 
 class SaleOrder(models.Model):
@@ -25,16 +26,21 @@ class SaleOrder(models.Model):
         readonly=True,
     )
 
+    def _get_discount_threshold(self):
+        value = self.env["ir.config_parameter"].sudo().get_param(THRESHOLD_PARAM)
+        return float(value) if value else DEFAULT_THRESHOLD
+
     @api.depends("order_line.discount")
     def _compute_needs_approval(self):
+        threshold = self._get_discount_threshold()
         for order in self:
             order.needs_approval = any(
-                line.discount > DISCOUNT_THRESHOLD for line in order.order_line
+                line.discount > threshold for line in order.order_line
             )
 
     def _check_is_manager(self):
         if not self.env.user.has_group("sales_team.group_sale_manager"):
-            raise UserError(_("Only Sales Manager can approve or reject discounts."))
+            raise UserError(_("Only Sales Managers can approve or reject discounts."))
 
     def action_request_approval(self):
         for order in self:
@@ -44,21 +50,21 @@ class SaleOrder(models.Model):
                 raise UserError(
                     _("Order %s already has an approval request.", order.name)
                 )
-            self.write({"approval_state": "pending"})
+        self.write({"approval_state": "pending"})
 
     def action_approve(self):
         self._check_is_manager()
         for order in self:
             if order.approval_state != "pending":
                 raise UserError(_("Order %s is not waiting for approval.", order.name))
-            self.write({"approval_state": "approved"})
+        self.write({"approval_state": "approved"})
 
     def action_reject(self):
         self._check_is_manager()
         for order in self:
             if order.approval_state != "pending":
                 raise UserError(_("Order %s is not waiting for approval.", order.name))
-            self.write({"approval_state": "rejected"})
+        self.write({"approval_state": "rejected"})
 
     def action_confirm(self):
         for order in self:
@@ -66,8 +72,9 @@ class SaleOrder(models.Model):
                 raise UserError(
                     _(
                         "Order %s has a line discount above %s%%. "
-                        "A manager must approve it before it can be confirmed."
+                        "A manager must approve it before it can be confirmed.",
+                        order.name,
+                        order._get_discount_threshold(),
                     )
-                    % (order.name, f"{DISCOUNT_THRESHOLD:.2f}")
                 )
         return super().action_confirm()

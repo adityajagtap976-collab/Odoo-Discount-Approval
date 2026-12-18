@@ -1,1 +1,1 @@
-from . import models, sale_order_line
+from . import models, res_config_settings, sale_order_line
