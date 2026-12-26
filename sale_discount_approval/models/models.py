@@ -51,6 +51,7 @@ class SaleOrder(models.Model):
                     _("Order %s already has an approval request.", order.name)
                 )
         self.write({"approval_state": "pending"})
+        self._post_approval_note("Approval requested")
 
     def action_approve(self):
         self._check_is_manager()
@@ -58,6 +59,7 @@ class SaleOrder(models.Model):
             if order.approval_state != "pending":
                 raise UserError(_("Order %s is not waiting for approval.", order.name))
         self.write({"approval_state": "approved"})
+        self._post_approval_note("Approved")
 
     def action_reject(self):
         self._check_is_manager()
@@ -65,6 +67,7 @@ class SaleOrder(models.Model):
             if order.approval_state != "pending":
                 raise UserError(_("Order %s is not waiting for approval.", order.name))
         self.write({"approval_state": "rejected"})
+        self._post_approval_note("Rejected")
 
     def action_confirm(self):
         for order in self:
@@ -78,3 +81,7 @@ class SaleOrder(models.Model):
                     )
                 )
         return super().action_confirm()
+
+    def _post_approval_note(self, text):
+        for order in self:
+            order.message_post(body=text, subtype_xmlid="mail.mt_note")
