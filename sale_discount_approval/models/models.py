@@ -111,14 +111,32 @@ class SaleOrder(models.Model):
                 raise UserError(_("Order %s is not waiting for approval.", order.name))
         self.sudo().write({"approval_state": new_state})
         self._post_approval_note(label)
+        self._create_approval_log(new_state)
 
     def action_confirm(self):
         self._check_approved_for_sale()
         return super().action_confirm()
 
+    def _get_highest_discount(self):
+        self.ensure_one()
+        return max(self.order_line.mapped("discount"), default=0.0)
+
+    def _create_approval_log(self, decision):
+        # sudo(): nobody has create rights on the log, only our code writes it.
+        log_model = self.env["sale.discount.approval.log"].sudo()
+        for order in self:
+            log_model.create(
+                {
+                    "order_id": order.id,
+                    "user_id": self.env.uid,
+                    "decision": decision,
+                    "discount": order._get_highest_discount(),
+                }
+            )
+
     def _post_approval_note(self, text):
         for order in self:
-            highest = max(order.order_line.mapped("discount"), default=0.0)
+            highest = order._get_highest_discount()
             order._message_log(
                 body=_(
                     "%(text)s. Highest line discount: %(discount)s%%",
