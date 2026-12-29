@@ -1,5 +1,6 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import float_compare
 
 THRESHOLD_PARAM = "sale_discount_approval.threshold"
 DEFAULT_THRESHOLD = 15.0
@@ -30,13 +31,18 @@ class SaleOrder(models.Model):
         value = self.env["ir.config_parameter"].sudo().get_param(THRESHOLD_PARAM)
         return float(value) if value else DEFAULT_THRESHOLD
 
-    @api.depends("order_line.discount")
+    @api.depends(
+        "order_line.discount", "order_line.price_unit", "order_line.product_uom_qty"
+    )
     def _compute_needs_approval(self):
-        threshold = self._get_discount_threshold()
         for order in self:
-            order.needs_approval = any(
-                line.discount > threshold for line in order.order_line
+            order.needs_approval = order._is_above_threshold(
+                order._get_highest_discount()
             )
+
+    def _is_above_threshold(self, discount):
+        threshold = self._get_discount_threshold()
+        return float_compare(discount, threshold, precision_digits=2) > 0
 
     # ---------- guards: these run on EVERY save, not only on button clicks ----------
 
@@ -70,7 +76,7 @@ class SaleOrder(models.Model):
             if order.needs_approval and order.approval_state != "approved":
                 raise UserError(
                     _(
-                        "Order %(name)s has a line discount above %(limit)s%%. "
+                        "Order %(name)s has a discount above %(limit)s%%. "
                         "A manager must approve it before it can be confirmed.",
                         name=order.name,
                         limit=order._get_discount_threshold(),
@@ -118,8 +124,24 @@ class SaleOrder(models.Model):
         return super().action_confirm()
 
     def _get_highest_discount(self):
+        """The bigger of: the highest Disc.% on a line, or the discount on the
+        whole order, counting negative lines (Global Discount, Fixed Amount)."""
         self.ensure_one()
-        return max(self.order_line.mapped("discount"), default=0.0)
+        highest_line = max(self.order_line.mapped("discount"), default=0.0)
+        full_price = 0.0  # what the customer would pay with no discount at all
+        final_price = 0.0  # what the customer really pays (before tax)
+        for line in self.order_line:
+            amount = line.price_unit * line.product_uom_qty
+            if amount > 0:
+                full_price += amount
+                final_price += amount * (1 - line.discount / 100)
+            else:
+                final_price += amount
+        if full_price > 0:
+            overall = (full_price - final_price) / full_price * 100
+        else:
+            overall = 100.0 if final_price < 0 else 0.0
+        return round(max(highest_line, overall), 2)
 
     def _create_approval_log(self, decision):
         # sudo(): nobody has create rights on the log, only our code writes it.
@@ -139,7 +161,7 @@ class SaleOrder(models.Model):
             highest = order._get_highest_discount()
             order._message_log(
                 body=_(
-                    "%(text)s. Highest line discount: %(discount)s%%",
+                    "%(text)s. Highest discount: %(discount)s%%",
                     text=text,
                     discount=highest,
                 )

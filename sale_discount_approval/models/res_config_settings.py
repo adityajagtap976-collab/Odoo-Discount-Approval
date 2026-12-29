@@ -1,6 +1,8 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
+from .models import DEFAULT_THRESHOLD
+
 
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
@@ -8,7 +10,7 @@ class ResConfigSettings(models.TransientModel):
     discount_approval_threshold = fields.Float(
         string="Discount Approval Threshold (%)",
         config_parameter="sale_discount_approval.threshold",
-        default="15.0",
+        default=DEFAULT_THRESHOLD,
     )
 
     @api.constrains("discount_approval_threshold")

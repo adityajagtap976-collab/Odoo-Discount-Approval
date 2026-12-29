@@ -1,5 +1,5 @@
-from odoo import Command
-from odoo.tests import TransactionCase, tagged
+from odoo.fields import Command
+from odoo.tests.common import TransactionCase, tagged
 
 # Must match the key used in models.py and res_config_settings.py.
 KEY = "sale_discount_approval.threshold"
