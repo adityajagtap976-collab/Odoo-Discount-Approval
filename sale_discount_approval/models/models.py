@@ -38,50 +38,91 @@ class SaleOrder(models.Model):
                 line.discount > threshold for line in order.order_line
             )
 
+    # ---------- guards: these run on EVERY save, not only on button clicks ----------
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        orders = super().create(vals_list)
+        if not self.env.su:
+            for order in orders:
+                if order.approval_state != "not_required":
+                    raise UserError(
+                        _("A new order cannot start with an approval status.")
+                    )
+        orders.filtered(lambda o: o.state == "sale")._check_approved_for_sale()
+        return orders
+
+    def write(self, vals):
+        # env.su is True only when our own server code used sudo().
+        # A user or an API call cannot switch it on.
+        if "approval_state" in vals and not self.env.su:
+            raise UserError(
+                _("Use the approval buttons to change the approval status.")
+            )
+        result = super().write(vals)
+        if vals.get("state") == "sale":
+            # An error here cancels the whole save.
+            self._check_approved_for_sale()
+        return result
+
+    def _check_approved_for_sale(self):
+        for order in self:
+            if order.needs_approval and order.approval_state != "approved":
+                raise UserError(
+                    _(
+                        "Order %(name)s has a line discount above %(limit)s%%. "
+                        "A manager must approve it before it can be confirmed.",
+                        name=order.name,
+                        limit=order._get_discount_threshold(),
+                    )
+                )
+
     def _check_is_manager(self):
         if not self.env.user.has_group("sales_team.group_sale_manager"):
             raise UserError(_("Only Sales Managers can approve or reject discounts."))
 
+    # ---------- buttons ----------
+
     def action_request_approval(self):
+        self.check_access("write")  # sudo() below skips access rules, so check first
         for order in self:
+            if order.state not in ("draft", "sent"):
+                raise UserError(_("Order %s is not a quotation.", order.name))
             if not order.needs_approval:
                 raise UserError(_("Order %s does not need approval.", order.name))
             if order.approval_state not in ("not_required", "rejected"):
                 raise UserError(
                     _("Order %s already has an approval request.", order.name)
                 )
-        self.write({"approval_state": "pending"})
-        self._post_approval_note("Approval requested")
+        self.sudo().write({"approval_state": "pending"})
+        self._post_approval_note(_("Approval requested"))
 
     def action_approve(self):
-        self._check_is_manager()
-        for order in self:
-            if order.approval_state != "pending":
-                raise UserError(_("Order %s is not waiting for approval.", order.name))
-        self.write({"approval_state": "approved"})
-        self._post_approval_note("Approved")
+        self._decide("approved", _("Approved"))
 
     def action_reject(self):
+        self._decide("rejected", _("Rejected"))
+
+    def _decide(self, new_state, label):
         self._check_is_manager()
+        self.check_access("write")
         for order in self:
             if order.approval_state != "pending":
                 raise UserError(_("Order %s is not waiting for approval.", order.name))
-        self.write({"approval_state": "rejected"})
-        self._post_approval_note("Rejected")
+        self.sudo().write({"approval_state": new_state})
+        self._post_approval_note(label)
 
     def action_confirm(self):
-        for order in self:
-            if order.needs_approval and order.approval_state != "approved":
-                raise UserError(
-                    _(
-                        "Order %s has a line discount above %s%%. "
-                        "A manager must approve it before it can be confirmed.",
-                        order.name,
-                        order._get_discount_threshold(),
-                    )
-                )
+        self._check_approved_for_sale()
         return super().action_confirm()
 
     def _post_approval_note(self, text):
         for order in self:
-            order.message_post(body=text, subtype_xmlid="mail.mt_note")
+            highest = max(order.order_line.mapped("discount"), default=0.0)
+            order._message_log(
+                body=_(
+                    "%(text)s. Highest line discount: %(discount)s%%",
+                    text=text,
+                    discount=highest,
+                )
+            )

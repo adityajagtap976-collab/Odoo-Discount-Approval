@@ -1,1 +1,1 @@
-from . import test_discount_approval, test_threshold_setting
+from . import test_approval_security, test_discount_approval, test_threshold_setting
