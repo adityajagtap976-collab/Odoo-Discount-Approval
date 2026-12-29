@@ -14,7 +14,7 @@ class SaleOrder(models.Model):
     )
     approval_state = fields.Selection(
         selection=[
-            ("not_required", "Not Required"),
+            ("not_required", "Not Requested"),
             ("pending", "Pending"),
             ("approved", "Approved"),
             ("rejected", "Rejected"),
